@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081018">
+<title>AM — Audio Pulse</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#081018; --panel:#101c27; --panel2:#0b151e; --line:#263b4b;
+  --text:#edf7fb; --muted:#91a7b7; --accent:#52e3c2; --accent2:#b2ffea;
+}
+* { box-sizing:border-box; }
+html { min-height:100%; background:var(--bg); }
+body {
+  margin:0; min-height:100vh; min-height:100svh; padding:
+    max(16px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+  display:flex; justify-content:center; align-items:center;
+  color:var(--text); font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(47,148,139,.22), transparent 48%),
+    linear-gradient(145deg,#071018,#0c1822 55%,#080f17);
+}
+.app {
+  position:relative;
+  width:min(100%,700px); padding:clamp(20px,5vw,36px);
+  padding-right:clamp(22px,5vw,170px);
+  padding-bottom:clamp(20px,5vw,34px);
+  border:1px solid #2a4050; border-radius:25px;
+  background:linear-gradient(155deg,rgba(18,31,43,.98),rgba(9,17,25,.99));
+  box-shadow:0 25px 85px #0009, inset 0 1px #ffffff08;
+  overflow:hidden;
+}
+.app > *:not(.mel-wrapper) { position:relative; z-index:2; }
+.header { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:25px; }
+.eyebrow { color:var(--accent); font-size:10px; font-weight:850; letter-spacing:.22em; text-transform:uppercase; }
+h1 { margin:7px 0 0; font-size:clamp(27px,6vw,38px); line-height:1.08; letter-spacing:-.045em; }
+.status {
+  flex:none; display:flex; align-items:center; gap:8px; padding:8px 11px;
+  border:1px solid var(--line); border-radius:99px; color:var(--muted); font-size:11px;
+}
+.dot { width:7px; height:7px; border-radius:50%; background:#617484; }
+.status.active { color:var(--accent2); border-color:#52e3c255; }
+.status.active .dot { background:var(--accent); box-shadow:0 0 12px var(--accent); }
+
+.mel-wrapper {
+  position:absolute;
+  right:-10px;
+  bottom:0;
+  width:min(36vw, 260px);
+  max-width:260px;
+  min-width:145px;
+  height:auto;
+  z-index:1;
+  pointer-events:none;
+  user-select:none;
+  opacity:.9;
+  filter:drop-shadow(0 18px 28px rgba(0,0,0,.38));
+}
+.mel-wrapper::before{
+  content:"";
+  position:absolute;
+  inset:auto 8% 6% 8%;
+  height:42%;
+  border-radius:50%;
+  background:radial-gradient(circle, rgba(82,227,194,.22), rgba(82,227,194,0) 70%);
+  filter:blur(18px);
+  z-index:-1;
+}
+.mel-img{
+  display:block;
+  width:100%;
+  height:auto;
+  object-fit:contain;
+  object-position:bottom right;
+  opacity:.88;
+}
+.mel-wrapper.hidden{ display:none; }
+
+.section-title { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:23px 0 11px; }
+.section-title strong { font-size:13px; }
+.section-title span { color:var(--muted); font-size:11px; }
+.tracks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.track {
+  min-width:0; min-height:91px; padding:12px 9px 10px; text-align:left;
+  color:var(--text); background:#0b151e; border:1px solid var(--line);
+  border-radius:15px; cursor:pointer; transition:border-color .15s,background .15s,transform .15s;
+}
+.track:active { transform:scale(.985); }
+.track.selected { border-color:var(--accent); background:linear-gradient(145deg,#14312f,#0c1d25); box-shadow:inset 0 0 0 1px #52e3c222; }
+.track-top { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.track-number { color:var(--accent); font-size:11px; font-weight:850; letter-spacing:.12em; }
+.track-check { color:var(--accent); font-size:13px; opacity:0; }
+.track.selected .track-check { opacity:1; }
+.track-name { display:block; margin-top:8px; font-size:13px; font-weight:750; }
+.track-state { display:block; margin-top:4px; color:var(--muted); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.track-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin-top:8px; }
+.load-track {
+  min-width:0; padding:9px 5px; border:1px solid #293e4d; border-radius:10px;
+  color:#b8cbd7; background:#14212c; font-size:10px; font-weight:700; cursor:pointer;
+}
+.load-track:active { background:#1b303d; }
+input[type=file] { display:none; }
+.readouts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:20px 0 22px; }
+.metric {
+  min-width:0; padding:15px 16px; border:1px solid var(--line); border-radius:15px;
+  background:linear-gradient(145deg,#142431b8,#0a151e);
+  backdrop-filter: blur(4px);
+}
+.metric-label { display:block; color:var(--muted); font-size:10px; letter-spacing:.09em; text-transform:uppercase; }
+.metric-value { display:block; margin-top:7px; font-size:clamp(23px,5.7vw,31px); line-height:1.1; letter-spacing:-.045em; font-variant-numeric:tabular-nums; }
+.metric-value small { color:var(--accent); font-size:12px; letter-spacing:0; }
+.control-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:23px 0 12px; }
+.control-head label { font-size:13px; font-weight:750; }
+.control-head span { color:var(--muted); font-size:11px; text-align:right; }
+input[type=range] {
+  width:100%; height:8px; margin:5px 0; border-radius:20px; appearance:none;
+  background:linear-gradient(90deg,#294c56,var(--accent)); outline:none; cursor:pointer;
+  touch-action:pan-y;
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance:none; width:25px; height:25px; border-radius:50%; background:#effff9;
+  border:5px solid var(--accent); box-shadow:0 0 0 5px #52e3c21c,0 3px 12px #0009;
+}
+input[type=range]::-moz-range-thumb {
+  width:15px; height:15px; border-radius:50%; background:#effff9;
+  border:5px solid var(--accent); box-shadow:0 0 0 5px #52e3c21c;
+}
+.range-labels { display:flex; justify-content:space-between; gap:10px; margin-top:9px; color:var(--muted); font-size:10px; }
+.buttons { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+button { font-family:inherit; -webkit-tap-highlight-color:transparent; }
+.main-btn {
+  min-height:51px; border:0; border-radius:13px; padding:13px 15px;
+  font-size:14px; font-weight:800; cursor:pointer;
+}
+.main-btn:disabled { opacity:.35; cursor:not-allowed; }
+.start { color:#062019; background:linear-gradient(135deg,var(--accent2),var(--accent)); }
+.stop { color:var(--text); background:#1b2a36; border:1px solid #354b5b; }
+.note { margin:15px 0 0; color:var(--muted); font-size:10px; line-height:1.55; text-align:center; }
+.error { color:#ffbd9e !important; }
+
+@media (max-width:640px){
+  .app{
+    padding-right:18px;
+    padding-bottom:128px;
+  }
+  .mel-wrapper{
+    right:-4px;
+    bottom:-2px;
+    width:min(42vw, 155px);
+    min-width:96px;
+    opacity:.74;
+  }
+}
+
+@media (max-width:430px) {
+  body { padding-left:10px; padding-right:10px; align-items:flex-start; }
+  .app { margin:auto 0; padding:20px 15px; padding-bottom:120px; border-radius:20px; }
+  .header { margin-bottom:19px; }
+  .status { padding:7px 9px; font-size:10px; }
+  .track { min-height:84px; padding:10px 7px 9px; }
+  .track-name { font-size:12px; }
+  .load-track { min-height:38px; font-size:9px; }
+  .metric { padding:13px 12px; }
+  .metric-label { font-size:9px; }
+  .range-labels { font-size:9px; }
+  .mel-wrapper{
+    width:min(41vw, 135px);
+    right:-8px;
+    bottom:-1px;
+    opacity:.70;
+  }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="mel-wrapper" id="melWrap" aria-hidden="true">
+    <img class="mel-img" id="melImg" src="./mel.png" alt="">
+  </div>
+
+  <header class="header">
+    <div>
+      <div class="eyebrow">Audio pulse control</div>
+      <h1>Повтор звука «Ам»</h1>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Остановлено</span></div>
+  </header>
+
+  <div class="section-title">
+    <strong>Выбор трека</strong>
+    <span>Можно переключать на ходу</span>
+  </div>
+
+  <section class="tracks" aria-label="Выбор аудиотрека">
+    <button class="track selected" type="button" data-track="0" aria-pressed="true">
+      <span class="track-top"><span class="track-number">TRACK 01</span><span class="track-check">●</span></span>
+      <span class="track-name">Трек 1</span>
+      <span class="track-state" id="trackState0">Загрузка 1.mp3…</span>
+    </button>
+    <button class="track" type="button" data-track="1" aria-pressed="false">
+      <span class="track-top"><span class="track-number">TRACK 02</span><span class="track-check">●</span></span>
+      <span class="track-name">Трек 2</span>
+      <span class="track-state" id="trackState1">Загрузка 2.mp3…</span>
+    </button>
+    <button class="track" type="button" data-track="2" aria-pressed="false">
+      <span class="track-top"><span class="track-number">TRACK 03</span><span class="track-check">●</span></span>
+      <span class="track-name">Трек 3</span>
+      <span class="track-state" id="trackState2">Загрузка 3.mp3…</span>
+    </button>
+  </section>
+
+  <div class="track-actions">
+    <button class="load-track" type="button" data-load="0">Загрузить 1.mp3</button>
+    <button class="load-track" type="button" data-load="1">Загрузить 2.mp3</button>
+    <button class="load-track" type="button" data-load="2">Загрузить 3.mp3</button>
+  </div>
+  <input id="file0" type="file" accept="audio/*">
+  <input id="file1" type="file" accept="audio/*">
+  <input id="file2" type="file" accept="audio/*">
+
+  <section class="readouts">
+    <div class="metric">
+      <span class="metric-label">Повторов в секунду</span>
+      <strong class="metric-value"><span id="hzValue">0,50</span> <small>Гц</small></strong>
+    </div>
+    <div class="metric">
+      <span class="metric-label">Интервал между повторами</span>
+      <strong class="metric-value"><span id="intervalValue">2,00</span> <small>сек</small></strong>
+    </div>
+  </section>
+
+  <div class="control-head">
+    <label for="speed">Частота повторения</label>
+    <span>Медленно → быстро</span>
+  </div>
+  <input id="speed" type="range" min="0" max="100" value="0" step="1">
+  <div class="range-labels"><span>Раз в 2 секунды</span><span>Почти слитно</span></div>
+
+  <div class="control-head">
+    <label>Высота звука</label>
+    <span id="pitchValue">Обычная · ×1,00</span>
+  </div>
+
+  <div class="buttons">
+    <button class="main-btn start" id="startBtn" type="button" disabled>▶ Запустить</button>
+    <button class="main-btn stop" id="stopBtn" type="button" disabled>■ Остановить</button>
+  </div>
+  <p class="note" id="note">
+    Положи файлы <b>1.mp3</b>, <b>2.mp3</b>, <b>3.mp3</b> и <b>mel.png</b> рядом с index.html в одной папке.
+    Мэлстрой встроен как декоративный персонаж и не мешает управлению.
+    Чем быстрее повтор, тем выше и писклявее становится звук.
+  </p>
+</main>
+
+<script>
+(() => {
+  const files = ['1.mp3', '2.mp3', '3.mp3'];
+  const tracks = files.map((filename) => ({ filename, buffer: null, label: filename }));
+  const trackButtons = [...document.querySelectorAll('.track')];
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const speed = document.getElementById('speed');
+  const hzValue = document.getElementById('hzValue');
+  const intervalValue = document.getElementById('intervalValue');
+  const pitchValue = document.getElementById('pitchValue');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const note = document.getElementById('note');
+  const melWrap = document.getElementById('melWrap');
+  const melImg = document.getElementById('melImg');
+  melImg.addEventListener('error', () => melWrap.classList.add('hidden'));
+
+  let audioContext = null;
+  let selectedTrack = 0;
+  let isRunning = false;
+  let schedulerId = null;
+  let nextStartTime = 0;
+  const voices = new Set();
+
+  function getContext() {
+    if (!audioContext) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) throw new Error('Браузер не поддерживает Web Audio API.');
+      audioContext = new Ctx();
+    }
+    return audioContext;
+  }
+
+  function getInterval() {
+    const p = Number(speed.value) / 100;
+    return 2 * Math.pow(0.07 / 2, p);
+  }
+
+  function getPitchRate() {
+    const p = Number(speed.value) / 100;
+    return Math.pow(4, p);
+  }
+
+  function updateReadouts() {
+    const interval = getInterval();
+    const pitch = getPitchRate();
+    hzValue.textContent = (1 / interval).toFixed(2).replace('.', ',');
+    intervalValue.textContent = interval.toFixed(2).replace('.', ',');
+    pitchValue.textContent = pitch < 1.15
+      ? `Обычная · ×${pitch.toFixed(2).replace('.', ',')}`
+      : `Писклявее · ×${pitch.toFixed(2).replace('.', ',')}`;
+    if (audioContext) {
+      for (const voice of voices) {
+        try { voice.source.playbackRate.setTargetAtTime(pitch, audioContext.currentTime, 0.025); }
+        catch (_) {}
+      }
+    }
+  }
+  speed.addEventListener('input', updateReadouts);
+  updateReadouts();
+
+  function setTrackState(index, text, isError = false) {
+    const el = document.getElementById(`trackState${index}`);
+    el.textContent = text;
+    el.classList.toggle('error', isError);
+  }
+
+  function updateButtons() {
+    startBtn.disabled = isRunning || !tracks[selectedTrack].buffer;
+    stopBtn.disabled = !isRunning;
+  }
+
+  function setRunning(value) {
+    isRunning = value;
+    statusEl.classList.toggle('active', value);
+    statusText.textContent = value ? 'Работает' : 'Остановлено';
+    updateButtons();
+  }
+
+  async function decodeAndStore(index, arrayBuffer, label) {
+    const ctx = getContext();
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    tracks[index].buffer = decoded;
+    tracks[index].label = label || files[index];
+    setTrackState(index, `Готов · ${decoded.duration.toFixed(1)} сек`);
+    updateButtons();
+
+    if (isRunning && selectedTrack === index) restartOnCurrentTrack();
+  }
+
+  async function loadFromRoot(index) {
+    try {
+      const response = await fetch(`./${files[index]}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await decodeAndStore(index, await response.arrayBuffer(), files[index]);
+    } catch (_) {
+      setTrackState(index, 'Файл не найден', true);
+    }
+  }
+
+  async function loadFromPicker(index, file) {
+    if (!file) return;
+    if (!file.type.startsWith('audio/') && !/\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name)) {
+      setTrackState(index, 'Нужен аудиофайл', true);
+      return;
+    }
+    try {
+      setTrackState(index, 'Загружаю…');
+      await decodeAndStore(index, await file.arrayBuffer(), file.name);
+      if (selectedTrack === index) {
+        note.textContent = `Загружен файл «${file.name}». Можно запускать или переключать треки.`;
+      }
+    } catch (_) {
+      setTrackState(index, 'Не удалось открыть файл', true);
+    }
+  }
+
+  function fadeOutVoices() {
+    if (!audioContext) return;
+    const now = audioContext.currentTime;
+    for (const voice of [...voices]) {
+      try {
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+        voice.gain.gain.linearRampToValueAtTime(0, now + 0.012);
+        voice.source.stop(now + 0.016);
+      } catch (_) {}
+    }
+  }
+
+  function scheduleSound(when) {
+    const buffer = tracks[selectedTrack].buffer;
+    if (!buffer) return;
+    const ctx = audioContext;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.setValueAtTime(getPitchRate(), when);
+    gain.gain.setValueAtTime(0.96, when);
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    const voice = { source, gain };
+    voices.add(voice);
+    source.onended = () => voices.delete(voice);
+    source.start(when);
+  }
+
+  function scheduler() {
+    if (!isRunning || !audioContext || !tracks[selectedTrack].buffer) return;
+    const now = audioContext.currentTime;
+    const lookAhead = 0.09;
+    if (nextStartTime < now - 0.06) nextStartTime = now + 0.01;
+    while (nextStartTime < now + lookAhead) {
+      scheduleSound(Math.max(nextStartTime, now + 0.006));
+      nextStartTime += getInterval();
+    }
+  }
+
+  async function startPlayback() {
+    if (!tracks[selectedTrack].buffer) return;
+    try {
+      const ctx = getContext();
+      await ctx.resume();
+      setRunning(true);
+      nextStartTime = ctx.currentTime + 0.025;
+      scheduler();
+      schedulerId = window.setInterval(scheduler, 18);
+    } catch (error) {
+      statusText.textContent = error.message || 'Ошибка аудио';
+    }
+  }
+
+  function stopPlayback() {
+    if (schedulerId !== null) {
+      clearInterval(schedulerId);
+      schedulerId = null;
+    }
+    fadeOutVoices();
+    setRunning(false);
+  }
+
+  function restartOnCurrentTrack() {
+    fadeOutVoices();
+    nextStartTime = audioContext.currentTime + 0.025;
+    scheduler();
+  }
+
+  function selectTrack(index) {
+    if (index < 0 || index >= tracks.length) return;
+    selectedTrack = index;
+    trackButtons.forEach((button, i) => {
+      const selected = i === index;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    if (isRunning) {
+      if (tracks[index].buffer) {
+        restartOnCurrentTrack();
+      } else {
+        stopPlayback();
+        statusText.textContent = 'Нет файла';
+      }
+    }
+    updateButtons();
+  }
+
+  trackButtons.forEach((button) => {
+    button.addEventListener('click', () => selectTrack(Number(button.dataset.track)));
+  });
+
+  document.querySelectorAll('.load-track').forEach((button) => {
+    button.addEventListener('click', () => {
+      const index = Number(button.dataset.load);
+      document.getElementById(`file${index}`).click();
+    });
+  });
+
+  tracks.forEach((_, index) => {
+    document.getElementById(`file${index}`).addEventListener('change', (event) => {
+      loadFromPicker(index, event.target.files[0]);
+      event.target.value = '';
+    });
+  });
+
+  startBtn.addEventListener('click', startPlayback);
+  stopBtn.addEventListener('click', stopPlayback);
+
+  files.forEach((_, index) => loadFromRoot(index));
+  if (location.protocol === 'file:') {
+    note.innerHTML = 'Для автоподхвата положи <b>1.mp3</b>, <b>2.mp3</b>, <b>3.mp3</b> и <b>mel.png</b> рядом с index.html и открой страницу через веб-сервер. Если открываешь файл напрямую, загрузи MP3 кнопками вручную.';
+  }
+
+  window.addEventListener('pagehide', () => {
+    if (schedulerId !== null) clearInterval(schedulerId);
+  });
+})();
+</script>
+</body>
+</html>
